@@ -9,6 +9,7 @@ import SubmitHours from './pages/SubmitHours'
 import Billing from './pages/Billing'
 import InvoiceDetail from './pages/InvoiceDetail'
 import DeveloperSettings from './pages/DeveloperSettings'
+import WebhookEndpointForm from './pages/WebhookEndpointForm'
 import { ReactNode } from 'react'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -97,6 +98,26 @@ function AppRoutes() {
           <RequireAuth>
             <Layout>
               <DeveloperSettings />
+            </Layout>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/developers/endpoints/new"
+        element={
+          <RequireAuth>
+            <Layout>
+              <WebhookEndpointForm />
+            </Layout>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/developers/endpoints/:id"
+        element={
+          <RequireAuth>
+            <Layout>
+              <WebhookEndpointForm />
             </Layout>
           </RequireAuth>
         }

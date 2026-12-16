@@ -48,10 +48,31 @@ export interface Invoice {
   [key: string]: unknown
 }
 
+export type WebhookEndpointStatus = 'active' | 'disabled'
+
 export interface WebhookEndpoint {
-  id: string | number
+  id: string
   url: string
-  active: boolean
+  description: string
+  event_type: string
+  status: WebhookEndpointStatus
+  status_changed_at: string
+  disabled_reason: 'manual' | 'failing' | null
+  disabled_detail: string
+  created_at: string
+  updated_at: string
+}
+
+export interface WebhookEndpointDetail extends WebhookEndpoint {
+  secret: string
+}
+
+export interface WebhookEndpointInput {
+  url: string
+  description: string
+  event_type?: string
+  status: WebhookEndpointStatus
+  disabled_detail: string
 }
 
 function getToken(): string | null {
