@@ -12,6 +12,10 @@ from accounts.models import Company
 from .events import ENDPOINT_EVENT_TYPE_CHOICES
 
 
+# Only http and https: Django's URLValidator also allows ftp and ftps (D1).
+http_url_validator = URLValidator(schemes=['http', 'https'])
+
+
 def generate_secret():
     """A signing secret in the Standard Webhooks format: whsec_ + base64 of 32 random bytes."""
     return 'whsec_' + base64.b64encode(secrets.token_bytes(32)).decode()
@@ -45,7 +49,7 @@ class WebhookEndpoint(models.Model):
     created_by = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name='created_webhook_endpoints'
     )
-    url = models.URLField(max_length=2048, validators=[URLValidator(schemes=['http', 'https'])])
+    url = models.URLField(max_length=2048, validators=[http_url_validator])
     description = models.CharField(max_length=255, blank=True)
     secret = models.CharField(max_length=100, default=generate_secret, editable=False)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
