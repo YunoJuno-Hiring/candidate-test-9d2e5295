@@ -1,5 +1,68 @@
-# Webhook models live here.
-#
-# Task C implements outbound webhooks: a configurable endpoint, a delivery
-# log, and async delivery for one system event. The WebhookEndpoint and
-# delivery-log models belong in this file.
+import base64
+import secrets
+import uuid
+
+from django.contrib.auth.models import User
+from django.core.validators import URLValidator
+from django.db import models
+from django.utils import timezone
+
+from accounts.models import Company
+
+from .events import ENDPOINT_EVENT_TYPE_CHOICES
+
+
+def generate_secret():
+    """A signing secret in the Standard Webhooks format: whsec_ + base64 of 32 random bytes."""
+    return 'whsec_' + base64.b64encode(secrets.token_bytes(32)).decode()
+
+
+class WebhookEndpointManager(models.Manager):
+    """Hides soft-deleted endpoints."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class WebhookEndpoint(models.Model):
+    STATUS_ACTIVE = 'active'
+    STATUS_DISABLED = 'disabled'
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, 'Active'),
+        (STATUS_DISABLED, 'Disabled'),
+    ]
+
+    DISABLED_REASON_MANUAL = 'manual'
+    DISABLED_REASON_FAILING = 'failing'
+    DISABLED_REASON_CHOICES = [
+        (DISABLED_REASON_MANUAL, 'Manual'),
+        (DISABLED_REASON_FAILING, 'Failing'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='webhook_endpoints')
+    event_type = models.CharField(max_length=64, choices=ENDPOINT_EVENT_TYPE_CHOICES)
+    created_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name='created_webhook_endpoints'
+    )
+    url = models.URLField(max_length=2048, validators=[URLValidator(schemes=['http', 'https'])])
+    description = models.CharField(max_length=255, blank=True)
+    secret = models.CharField(max_length=100, default=generate_secret, editable=False)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
+    status_changed_at = models.DateTimeField(default=timezone.now)
+    disabled_reason = models.CharField(max_length=10, choices=DISABLED_REASON_CHOICES, null=True, blank=True)
+    disabled_detail = models.CharField(max_length=255, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    # The first manager is the default: deleted endpoints are hidden everywhere
+    # unless all_objects is asked for (the admin, a future purge).
+    objects = WebhookEndpointManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        indexes = [models.Index(fields=['company', 'event_type'])]
+
+    def __str__(self):
+        return f'{self.description or self.url} ({self.event_type}, {self.status})'
