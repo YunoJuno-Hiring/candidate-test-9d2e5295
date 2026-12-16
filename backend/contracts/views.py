@@ -1,8 +1,10 @@
+from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .events import emit_timesheet_submitted
 from .models import Contract, TimesheetEntry
 from .serializers import (
     ContractCreateSerializer,
@@ -123,7 +125,11 @@ class TimesheetListCreateView(APIView):
         except Contract.DoesNotExist:
             return Response({'contract': 'Invalid contract.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        entry = serializer.save(contract=contract, status=TimesheetEntry.STATUS_SUBMITTED)
+        # Every new entry is saved as submitted, so every create emits a timesheet.submitted event,
+        # in the same transaction as the save.
+        with transaction.atomic():
+            entry = serializer.save(contract=contract, status=TimesheetEntry.STATUS_SUBMITTED)
+            emit_timesheet_submitted(entry)
         return Response(TimesheetEntrySerializer(entry).data, status=status.HTTP_201_CREATED)
 
 
@@ -150,6 +156,15 @@ class TimesheetDetailView(APIView):
         else:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
+        # An entry stays on the contract it was created for. Otherwise a PATCH
+        # could move it onto any contract, even another company's, and send
+        # that company a timesheet.submitted event.
+        if 'contract' in request.data and str(request.data['contract']) != str(entry.contract_id):
+            return Response(
+                {'contract': 'The contract of a timesheet entry cannot be changed.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         new_status = request.data.get('status')
         rejection_reason = request.data.get('rejection_reason')
 
@@ -161,5 +176,19 @@ class TimesheetDetailView(APIView):
 
         serializer = TimesheetEntrySerializer(entry, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        with transaction.atomic():
+            # Read the previous status under a row lock, so concurrent PATCHes
+            # can't both see it and emit twice. Emit timesheet.submitted event
+            # only when the status changes to submitted
+            old_status = (
+                TimesheetEntry.objects.select_for_update()
+                .values_list('status', flat=True)
+                .get(pk=entry.pk)
+            )
+            entry = serializer.save()
+            if (
+                entry.status == TimesheetEntry.STATUS_SUBMITTED
+                and old_status != TimesheetEntry.STATUS_SUBMITTED
+            ):
+                emit_timesheet_submitted(entry)
         return Response(serializer.data)
