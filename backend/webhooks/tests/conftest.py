@@ -1,5 +1,9 @@
+import base64
 import datetime
+import hashlib
+import hmac
 
+import httpx
 import pytest
 from django.contrib.auth.models import User
 from rest_framework.authtoken.models import Token
@@ -94,3 +98,53 @@ def meridian_admin_client(meridian):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
     return client
+
+
+class Receiver:
+    """A stand-in for a receiver, behind httpx.MockTransport (no real network).
+
+    Records every request in `requests`, and answers 200 unless told otherwise
+    with `respond(...)`, or raises an httpx error set with `fail(...)`. Pass
+    `receiver.transport` to the code under test.
+    """
+
+    def __init__(self):
+        self.requests = []
+        self.status = 200
+        self.body = b''
+        self.headers = {}
+        self.error = None
+        self.transport = httpx.MockTransport(self.handle)
+
+    def respond(self, status, body=b'', headers=None):
+        self.status, self.body, self.headers = status, body, headers or {}
+
+    def fail(self, error_class, message):
+        self.error = (error_class, message)
+
+    def handle(self, request):
+        request.read()
+        self.requests.append(request)
+        if self.error:
+            error_class, message = self.error
+            raise error_class(message, request=request)
+        return httpx.Response(self.status, headers=self.headers, content=self.body)
+
+
+@pytest.fixture
+def receiver():
+    return Receiver()
+
+
+@pytest.fixture
+def verify_signature():
+    """Check a request's Webhook-Signature as a receiver would (D6),
+    independently of sender.sign."""
+
+    def check(secret, request):
+        key = base64.b64decode(secret.removeprefix('whsec_'))
+        signed = f"{request.headers['Webhook-Id']}.{request.headers['Webhook-Timestamp']}.".encode()
+        expected = base64.b64encode(hmac.new(key, signed + request.content, hashlib.sha256).digest())
+        return hmac.compare_digest('v1,' + expected.decode(), request.headers['Webhook-Signature'])
+
+    return check
