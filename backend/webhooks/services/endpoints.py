@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import WebhookEndpoint
+from .deliveries import cancel_pending_deliveries
 
 
 def _lock(endpoint):
@@ -62,16 +63,22 @@ def update_endpoint(endpoint, now=None, **changes):
 
 
 def disable_endpoint(endpoint, reason, detail='', now=None):
-    """Stop the endpoint receiving events. Does nothing if it is already disabled."""
+    """Stop the endpoint receiving events and cancel its pending deliveries (D3).
+
+    Does nothing if it is already disabled, so a test event queued on a
+    disabled endpoint survives a repeated disable.
+    """
+    now = now or timezone.now()
     with transaction.atomic():
         endpoint = _lock(endpoint)
         if endpoint.status == WebhookEndpoint.STATUS_DISABLED:
             return endpoint
         endpoint.status = WebhookEndpoint.STATUS_DISABLED
-        endpoint.status_changed_at = now or timezone.now()
+        endpoint.status_changed_at = now
         endpoint.disabled_reason = reason
         endpoint.disabled_detail = detail
         endpoint.save()
+        cancel_pending_deliveries(endpoint, now=now)
     return endpoint
 
 
@@ -90,9 +97,11 @@ def enable_endpoint(endpoint, now=None):
 
 
 def delete_endpoint(endpoint, now=None):
-    """Soft delete: hide the endpoint and stop deliveries, keeping its history."""
+    """Soft delete: hide the endpoint and cancel its pending deliveries, keeping its history."""
+    now = now or timezone.now()
     with transaction.atomic():
         endpoint = _lock(endpoint)
-        endpoint.deleted_at = now or timezone.now()
+        endpoint.deleted_at = now
         endpoint.save()
+        cancel_pending_deliveries(endpoint, now=now)
     return endpoint

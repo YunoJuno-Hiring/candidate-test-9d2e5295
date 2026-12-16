@@ -6,8 +6,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from accounts.models import CompanyAdmin
+from webhooks import services
 from webhooks.events import TIMESHEET_SUBMITTED
-from webhooks.models import WebhookEndpoint
+from webhooks.models import WebhookDelivery, WebhookDeliveryQueue, WebhookEndpoint
 
 
 @pytest.fixture
@@ -57,6 +58,30 @@ def meridian_endpoint(meridian):
     return WebhookEndpoint.objects.create(
         company=meridian, event_type=TIMESHEET_SUBMITTED, url='https://meridian.test/hook'
     )
+
+
+@pytest.fixture
+def pending_delivery(endpoint, now):
+    """A pending timesheet.submitted delivery to `endpoint`, queued by emit_event."""
+    [delivery] = services.emit_event(
+        endpoint.company, TIMESHEET_SUBMITTED, {'timesheet_entry': {'id': 1}}, now=now
+    )
+    return delivery
+
+
+@pytest.fixture
+def assert_queue_invariant():
+    """Assert D2's invariant over the whole database: a delivery has a queue
+    entry exactly when its status is pending. Call it after every transition."""
+
+    def check():
+        pending = set(
+            WebhookDelivery.objects.filter(status=WebhookDelivery.STATUS_PENDING).values_list('pk', flat=True)
+        )
+        queued = set(WebhookDeliveryQueue.objects.values_list('delivery_id', flat=True))
+        assert queued == pending
+
+    return check
 
 
 @pytest.fixture

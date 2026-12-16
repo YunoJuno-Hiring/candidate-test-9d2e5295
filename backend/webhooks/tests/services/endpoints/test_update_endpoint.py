@@ -3,7 +3,7 @@ import datetime
 import pytest
 
 from webhooks import services
-from webhooks.models import WebhookEndpoint
+from webhooks.models import WebhookDelivery, WebhookEndpoint
 
 
 @pytest.mark.django_db
@@ -69,3 +69,11 @@ def test_stale_instance_does_not_overwrite_concurrent_status_change(endpoint, no
     assert stored.status == WebhookEndpoint.STATUS_DISABLED
     assert stored.disabled_reason == WebhookEndpoint.DISABLED_REASON_FAILING
     assert result.status == WebhookEndpoint.STATUS_DISABLED
+
+
+@pytest.mark.django_db
+def test_status_disabled_cancels_pending_deliveries(endpoint, pending_delivery, now, assert_queue_invariant):
+    services.update_endpoint(endpoint, status=WebhookEndpoint.STATUS_DISABLED, now=now)
+    pending_delivery.refresh_from_db()
+    assert pending_delivery.status == WebhookDelivery.STATUS_CANCELLED
+    assert_queue_invariant()
