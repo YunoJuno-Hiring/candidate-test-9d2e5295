@@ -136,6 +136,24 @@ def receiver():
     return Receiver()
 
 
+class FixedJitter:
+    """Stands in for `random` in the retry schedule: always returns `factor`,
+    after checking it was asked for the D3 window of ±20%."""
+
+    def __init__(self, factor):
+        self.factor = factor
+
+    def uniform(self, a, b):
+        assert (a, b) == pytest.approx((0.8, 1.2))
+        return self.factor
+
+
+@pytest.fixture
+def jitter():
+    """jitter(factor) gives an rng for process_due; jitter(1.0) means no jitter."""
+    return FixedJitter
+
+
 @pytest.fixture
 def verify_signature():
     """Check a request's Webhook-Signature as a receiver would (D6),

@@ -7,7 +7,13 @@ Split by the lifecycle each module owns:
 
 Callers import the package and use `services.<function>`.
 """
-from .deliveries import cancel_pending_deliveries, emit_event, send_test_event
+from .deliveries import (
+    cancel_pending_deliveries,
+    claim_due_delivery,
+    emit_event,
+    record_attempt,
+    send_test_event,
+)
 from .endpoints import (
     create_endpoint,
     delete_endpoint,
@@ -18,11 +24,13 @@ from .endpoints import (
 
 __all__ = [
     'cancel_pending_deliveries',
+    'claim_due_delivery',
     'create_endpoint',
     'delete_endpoint',
     'disable_endpoint',
     'emit_event',
     'enable_endpoint',
+    'record_attempt',
     'send_test_event',
     'update_endpoint',
 ]
