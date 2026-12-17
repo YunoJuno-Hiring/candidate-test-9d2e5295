@@ -48,10 +48,64 @@ export interface Invoice {
   [key: string]: unknown
 }
 
+export type WebhookEndpointStatus = 'active' | 'disabled'
+
 export interface WebhookEndpoint {
-  id: string | number
+  id: string
   url: string
-  active: boolean
+  description: string
+  event_type: string
+  status: WebhookEndpointStatus
+  status_changed_at: string
+  disabled_reason: 'manual' | 'failing' | null
+  disabled_detail: string
+  created_at: string
+  updated_at: string
+}
+
+export interface WebhookEndpointDetail extends WebhookEndpoint {
+  secret: string
+}
+
+export interface WebhookEndpointInput {
+  url: string
+  description: string
+  event_type?: string
+  status: WebhookEndpointStatus
+  disabled_detail: string
+}
+
+export type WebhookDeliveryStatus = 'pending' | 'succeeded' | 'failed' | 'cancelled'
+
+export interface WebhookDeliveryAttempt {
+  id: string
+  attempt_number: number
+  url: string
+  sent_at: string
+  duration_ms: number | null
+  response_status: number | null
+  error: string
+  response_body: string
+}
+
+// The endpoint as a delivery names it; `deleted` marks history of a deleted endpoint.
+export interface WebhookDeliveryEndpoint {
+  id: string
+  description: string
+  url: string
+  deleted: boolean
+}
+
+export interface WebhookDelivery {
+  id: string
+  endpoint: WebhookDeliveryEndpoint
+  event_id: string
+  event_type: string
+  status: WebhookDeliveryStatus
+  attempt_count: number
+  created_at: string
+  completed_at: string | null
+  attempts: WebhookDeliveryAttempt[]
 }
 
 function getToken(): string | null {

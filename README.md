@@ -41,6 +41,7 @@ task seed      # load seed data (run once after task up)
 task test      # run backend tests
 task backend   # run backend dev server
 task frontend  # run frontend dev server
+task worker    # run the webhook delivery worker (own terminal)
 ```
 
 - Frontend: `http://localhost:3000`
@@ -50,6 +51,17 @@ task frontend  # run frontend dev server
 - Webhook receiver: `http://localhost:8027`
 
 Seed credentials are in `seed_users.md`. There's one company admin and one freelancer pre-loaded with realistic data — a handful of contracts, ~40 timesheet entries in mixed states across submitted, approved, and rejected.
+
+### Trying the outbound webhooks (Task C)
+
+Webhooks are delivered by a separate worker process, so run `task worker` in its own terminal alongside `task backend` and `task frontend`. Without it, events are still recorded, but they stay **Pending** in the delivery log until a worker picks them up. `uv run python manage.py webhook_worker --once` (in `backend/`) runs a single pass and exits.
+
+1. Log in as the company admin (`admin@northstar.test`) and open **Developers**.
+2. **Add endpoint** with the URL `http://localhost:8027/hook`. The worker runs on the host, like the backend, so it reaches the receiver through `localhost`, not `webhook-receiver`.
+3. Click **Send test** on the endpoint, then follow the link to the **Delivery log**. Within a few seconds the test shows as Succeeded, with the receiver's response; the signed request is visible in the receiver's UI at `http://localhost:8027`.
+4. Log in as the freelancer (`alex@freelance.test`), open an active NorthStar contract and **Log hours** for a day that has no entry yet. Submitting the entry sends a `timesheet.submitted` event to the endpoint.
+
+A summary of the work is in [`CANDIDATE_NOTES.md`](./CANDIDATE_NOTES.md); the design decisions, and what was deliberately left out, are in [`docs/webhooks/design.md`](./docs/webhooks/design.md).
 
 ---
 

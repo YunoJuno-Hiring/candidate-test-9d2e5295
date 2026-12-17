@@ -192,3 +192,39 @@ def test_reject_with_empty_reason_string_returns_400(admin_client, submitted_ent
     })
     assert resp.status_code == 400
     assert 'rejection_reason' in resp.data
+
+
+@pytest.mark.django_db
+def test_freelancer_cannot_move_entry_to_another_contract(freelancer_client, submitted_entry, other_contract):
+    # other_contract is the same freelancer's, at another company.
+    resp = freelancer_client.patch(
+        f'/api/timesheets/{submitted_entry.id}/', {'contract': other_contract.id}, format='json'
+    )
+    assert resp.status_code == 400
+    assert 'contract' in resp.data
+    submitted_entry.refresh_from_db()
+    assert submitted_entry.contract_id != other_contract.id
+
+
+@pytest.mark.django_db
+def test_admin_cannot_move_entry_to_another_companys_contract(admin_client, submitted_entry, other_contract):
+    resp = admin_client.patch(
+        f'/api/timesheets/{submitted_entry.id}/',
+        {'contract': other_contract.id, 'status': 'approved'},
+        format='json',
+    )
+    assert resp.status_code == 400
+    submitted_entry.refresh_from_db()
+    assert submitted_entry.contract_id != other_contract.id
+    assert submitted_entry.status == 'submitted'
+
+
+@pytest.mark.django_db
+def test_patch_may_repeat_the_entrys_own_contract(freelancer_client, submitted_entry, active_contract):
+    resp = freelancer_client.patch(
+        f'/api/timesheets/{submitted_entry.id}/',
+        {'contract': active_contract.id, 'hours': '6.0'},
+        format='json',
+    )
+    assert resp.status_code == 200
+    assert resp.data['hours'] == '6.00'
