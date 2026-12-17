@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import WebhookEndpoint, http_url_validator
+from .models import WebhookDelivery, WebhookDeliveryAttempt, WebhookEndpoint, http_url_validator
 
 # DRF drops a model URLField's URLValidator in favour of its own, which allows
 # ftp, so the http/https check is restated for the write serializers.
@@ -59,3 +59,41 @@ class WebhookEndpointUpdateSerializer(serializers.ModelSerializer):
                 'disabled_detail': "The detail of an endpoint disabled after repeated failures can't be edited.",
             })
         return attrs
+
+
+class WebhookDeliveryAttemptSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WebhookDeliveryAttempt
+        fields = [
+            'id', 'attempt_number', 'url', 'sent_at', 'duration_ms', 'response_status', 'error', 'response_body',
+        ]
+        read_only_fields = fields
+
+
+class WebhookDeliveryEndpointSerializer(serializers.ModelSerializer):
+    """The endpoint as the delivery log names it, even after it was deleted."""
+
+    deleted = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WebhookEndpoint
+        fields = ['id', 'description', 'url', 'deleted']
+        read_only_fields = fields
+
+    def get_deleted(self, endpoint):
+        return endpoint.deleted_at is not None
+
+
+class WebhookDeliverySerializer(serializers.ModelSerializer):
+    """A delivery in the log, with its attempts. The payload is left out (D7)."""
+
+    endpoint = WebhookDeliveryEndpointSerializer(read_only=True)
+    attempts = WebhookDeliveryAttemptSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = WebhookDelivery
+        fields = [
+            'id', 'endpoint', 'event_id', 'event_type', 'status', 'attempt_count', 'created_at', 'completed_at',
+            'attempts',
+        ]
+        read_only_fields = fields
