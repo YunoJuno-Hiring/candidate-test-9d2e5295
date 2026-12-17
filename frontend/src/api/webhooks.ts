@@ -1,4 +1,11 @@
-import { api, ApiError, WebhookEndpoint, WebhookEndpointDetail, WebhookEndpointInput } from './client'
+import {
+  api,
+  ApiError,
+  WebhookDelivery,
+  WebhookEndpoint,
+  WebhookEndpointDetail,
+  WebhookEndpointInput,
+} from './client'
 
 // The event types an endpoint can be created for. Mirrors ENDPOINT_EVENT_TYPES
 // in backend/webhooks/events.py by hand; keep the two in step.
@@ -22,6 +29,17 @@ export function updateWebhookEndpoint(id: string, input: WebhookEndpointInput): 
 
 export function deleteWebhookEndpoint(id: string): Promise<void> {
   return api.delete(`/api/webhook-endpoints/${id}/`)
+}
+
+// Queues a webhook.test delivery (202). The worker sends it; the result shows in the log.
+export function sendTestEvent(id: string): Promise<WebhookDelivery> {
+  return api.post(`/api/webhook-endpoints/${id}/test/`, {})
+}
+
+// The 50 most recent deliveries, newest first, optionally for one endpoint.
+export function fetchWebhookDeliveries(endpointId?: string): Promise<WebhookDelivery[]> {
+  const query = endpointId ? `?endpoint=${encodeURIComponent(endpointId)}` : ''
+  return api.get(`/api/webhook-deliveries/${query}`)
 }
 
 // One readable line from DRF field errors, e.g. {"url": ["Enter a valid URL."]}.

@@ -6,6 +6,10 @@ const STATUS_STYLES: Record<string, string> = {
   active: 'bg-indigo-100 text-indigo-800',
   closed: 'bg-slate-100 text-slate-500',
   disabled: 'bg-amber-100 text-amber-800',
+  pending: 'bg-sky-100 text-sky-800',
+  succeeded: 'bg-green-100 text-green-800',
+  failed: 'bg-red-100 text-red-800',
+  cancelled: 'bg-slate-100 text-slate-500',
 }
 
 export function StatusBadge({ status }: { status: string }) {

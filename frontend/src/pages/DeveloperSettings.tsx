@@ -1,7 +1,12 @@
-import { useState } from 'react'
+import { ReactNode, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { fetchWebhookEndpoints, deleteWebhookEndpoint } from '../api/webhooks'
+import {
+  apiErrorMessage,
+  deleteWebhookEndpoint,
+  fetchWebhookEndpoints,
+  sendTestEvent,
+} from '../api/webhooks'
 import { WebhookEndpoint } from '../api/client'
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuth } from '../hooks/useAuth'
@@ -20,7 +25,7 @@ function DisabledNote({ endpoint }: { endpoint: WebhookEndpoint }) {
 
 export default function DeveloperSettings() {
   const { isAdmin } = useAuth()
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [successMsg, setSuccessMsg] = useState<ReactNode>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const queryClient = useQueryClient()
 
@@ -43,8 +48,37 @@ export default function DeveloperSettings() {
     },
   })
 
+  const sendTestMutation = useMutation({
+    mutationFn: (endpoint: WebhookEndpoint) => sendTestEvent(endpoint.id),
+    onSuccess: (_delivery, endpoint) => {
+      queryClient.invalidateQueries({ queryKey: ['webhook-deliveries'] })
+      setSuccessMsg(
+        <>
+          Test event queued for {endpoint.description || endpoint.url} —{' '}
+          <Link
+            to={`/developers/deliveries?endpoint=${endpoint.id}`}
+            className="font-medium underline hover:text-green-900"
+          >
+            view in delivery log
+          </Link>
+        </>,
+      )
+      setErrorMsg(null)
+    },
+    onError: (err) => {
+      setErrorMsg(apiErrorMessage(err, 'Failed to queue test event. Please try again.'))
+      setSuccessMsg(null)
+    },
+  })
+
   if (!isAdmin) {
     return <Navigate to="/contracts" replace />
+  }
+
+  function handleSendTest(endpoint: WebhookEndpoint) {
+    setSuccessMsg(null)
+    setErrorMsg(null)
+    sendTestMutation.mutate(endpoint)
   }
 
   function handleDelete(endpoint: WebhookEndpoint) {
@@ -63,12 +97,20 @@ export default function DeveloperSettings() {
             Configure webhook endpoints to receive event notifications from YunoJuno.
           </p>
         </div>
-        <Link
-          to="/developers/endpoints/new"
-          className="bg-indigo-600 text-white text-sm px-4 py-2 rounded hover:bg-indigo-700 whitespace-nowrap"
-        >
-          Add endpoint
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            to="/developers/deliveries"
+            className="border border-slate-300 text-slate-700 text-sm px-4 py-2 rounded hover:bg-slate-100 whitespace-nowrap"
+          >
+            Delivery log
+          </Link>
+          <Link
+            to="/developers/endpoints/new"
+            className="bg-indigo-600 text-white text-sm px-4 py-2 rounded hover:bg-indigo-700 whitespace-nowrap"
+          >
+            Add endpoint
+          </Link>
+        </div>
       </div>
 
       {successMsg && (
@@ -124,6 +166,15 @@ export default function DeveloperSettings() {
                       >
                         Edit
                       </Link>
+                      <button
+                        onClick={() => handleSendTest(ep)}
+                        disabled={sendTestMutation.isPending}
+                        className="text-indigo-600 hover:text-indigo-800 text-xs font-medium disabled:opacity-50"
+                      >
+                        {sendTestMutation.isPending && sendTestMutation.variables?.id === ep.id
+                          ? 'Sending…'
+                          : 'Send test'}
+                      </button>
                       <button
                         onClick={() => handleDelete(ep)}
                         disabled={deleteMutation.isPending}

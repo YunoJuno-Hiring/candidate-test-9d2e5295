@@ -75,6 +75,39 @@ export interface WebhookEndpointInput {
   disabled_detail: string
 }
 
+export type WebhookDeliveryStatus = 'pending' | 'succeeded' | 'failed' | 'cancelled'
+
+export interface WebhookDeliveryAttempt {
+  id: string
+  attempt_number: number
+  url: string
+  sent_at: string
+  duration_ms: number | null
+  response_status: number | null
+  error: string
+  response_body: string
+}
+
+// The endpoint as a delivery names it; `deleted` marks history of a deleted endpoint.
+export interface WebhookDeliveryEndpoint {
+  id: string
+  description: string
+  url: string
+  deleted: boolean
+}
+
+export interface WebhookDelivery {
+  id: string
+  endpoint: WebhookDeliveryEndpoint
+  event_id: string
+  event_type: string
+  status: WebhookDeliveryStatus
+  attempt_count: number
+  created_at: string
+  completed_at: string | null
+  attempts: WebhookDeliveryAttempt[]
+}
+
 function getToken(): string | null {
   return localStorage.getItem('token')
 }

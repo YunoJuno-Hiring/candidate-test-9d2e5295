@@ -10,6 +10,7 @@ import Billing from './pages/Billing'
 import InvoiceDetail from './pages/InvoiceDetail'
 import DeveloperSettings from './pages/DeveloperSettings'
 import WebhookEndpointForm from './pages/WebhookEndpointForm'
+import WebhookDeliveryLog from './pages/WebhookDeliveryLog'
 import { ReactNode } from 'react'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -118,6 +119,16 @@ function AppRoutes() {
           <RequireAuth>
             <Layout>
               <WebhookEndpointForm />
+            </Layout>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/developers/deliveries"
+        element={
+          <RequireAuth>
+            <Layout>
+              <WebhookDeliveryLog />
             </Layout>
           </RequireAuth>
         }
